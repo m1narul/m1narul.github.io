@@ -88,12 +88,30 @@ const PROJECTS = [
 const grid = document.getElementById("project-grid");
 const buttons = document.querySelectorAll(".filter-btn");
 
+function attachCardInteractions() {
+  grid.querySelectorAll(".project-card").forEach((card) => {
+    card.addEventListener("mousemove", (e) => {
+      const r = card.getBoundingClientRect();
+      const x = e.clientX - r.left;
+      const y = e.clientY - r.top;
+      card.style.setProperty("--mx", `${x}px`);
+      card.style.setProperty("--my", `${y}px`);
+      const rx = ((y - r.height / 2) / r.height) * -5;
+      const ry = ((x - r.width / 2) / r.width) * 5;
+      card.style.transform = `translateY(-4px) rotateX(${rx}deg) rotateY(${ry}deg)`;
+    });
+    card.addEventListener("mouseleave", () => {
+      card.style.transform = "";
+    });
+  });
+}
+
 function render(filter) {
   const list = filter === "all" ? PROJECTS : PROJECTS.filter((p) => p.category === filter);
   grid.innerHTML = list
     .map(
-      (p) => `
-      <article class="project-card">
+      (p, idx) => `
+      <article class="project-card reveal in" style="transition-delay:${Math.min(idx * 45, 240)}ms">
         <div>
           <div class="card-top">
             <span class="card-kind">${p.kind}</span>
@@ -109,6 +127,7 @@ function render(filter) {
       </article>`
     )
     .join("");
+  attachCardInteractions();
 }
 
 buttons.forEach((btn) => {
@@ -120,3 +139,150 @@ buttons.forEach((btn) => {
 });
 
 render("all");
+
+// Role typewriter rotation
+const ROLES = [
+  "Flutter & Mobile Engineer",
+  "Local-AI Systems Builder",
+  "Android & Game Developer",
+  "Automation Architect",
+];
+const roleEl = document.getElementById("typed-role");
+let roleIdx = 0;
+let charIdx = ROLES[0].length;
+let deleting = true;
+
+function tickRole() {
+  const target = ROLES[roleIdx];
+  if (deleting) {
+    charIdx = Math.max(0, charIdx - 1);
+    roleEl.textContent = target.slice(0, charIdx);
+    if (charIdx === 0) {
+      deleting = false;
+      roleIdx = (roleIdx + 1) % ROLES.length;
+      setTimeout(tickRole, 260);
+      return;
+    }
+    setTimeout(tickRole, 34);
+  } else {
+    charIdx = Math.min(target.length, charIdx + 1);
+    roleEl.textContent = target.slice(0, charIdx);
+    if (charIdx === target.length) {
+      deleting = true;
+      setTimeout(tickRole, 1900);
+      return;
+    }
+    setTimeout(tickRole, 55);
+  }
+}
+setTimeout(tickRole, 1600);
+
+// 3D mouse tilt on avatar stage
+const stage = document.getElementById("portrait-stage");
+if (stage) {
+  stage.addEventListener("mousemove", (e) => {
+    const r = stage.getBoundingClientRect();
+    const rx = ((e.clientY - r.top - r.height / 2) / r.height) * -14;
+    const ry = ((e.clientX - r.left - r.width / 2) / r.width) * 14;
+    stage.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
+  });
+  stage.addEventListener("mouseleave", () => {
+    stage.style.transform = "";
+  });
+}
+
+// Scroll reveal + stat count-up
+const io = new IntersectionObserver(
+  (entries) => {
+    entries.forEach((en) => {
+      if (!en.isIntersecting) return;
+      en.target.classList.add("in");
+      const val = en.target.querySelector("[data-count]");
+      if (val && !val.dataset.done) {
+        val.dataset.done = "1";
+        const end = Number(val.dataset.count || 0);
+        const prefix = val.dataset.prefix || "";
+        const suffix = val.dataset.suffix || "";
+        const start = performance.now();
+        const dur = 850;
+        function step(now) {
+          const p = Math.min(1, (now - start) / dur);
+          const eased = 1 - Math.pow(1 - p, 3);
+          val.textContent = `${prefix}${Math.round(end * eased)}${suffix}`;
+          if (p < 1) requestAnimationFrame(step);
+        }
+        requestAnimationFrame(step);
+      }
+      io.unobserve(en.target);
+    });
+  },
+  { threshold: 0.14 }
+);
+document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+
+// Lightweight neural constellation background
+const canvas = document.getElementById("net-bg");
+if (canvas && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  const ctx = canvas.getContext("2d");
+  let w = 0, h = 0;
+  const mouse = { x: -9999, y: -9999 };
+  const nodes = Array.from({ length: 42 }, () => ({
+    x: Math.random(),
+    y: Math.random(),
+    vx: (Math.random() - 0.5) * 0.00035,
+    vy: (Math.random() - 0.5) * 0.00035,
+  }));
+
+  function resize() {
+    w = canvas.width = window.innerWidth;
+    h = canvas.height = window.innerHeight;
+  }
+  resize();
+  window.addEventListener("resize", resize);
+  window.addEventListener("mousemove", (e) => {
+    mouse.x = e.clientX;
+    mouse.y = e.clientY;
+  });
+
+  function draw() {
+    ctx.clearRect(0, 0, w, h);
+    for (const n of nodes) {
+      n.x += n.vx;
+      n.y += n.vy;
+      if (n.x < 0 || n.x > 1) n.vx *= -1;
+      if (n.y < 0 || n.y > 1) n.vy *= -1;
+    }
+    for (let i = 0; i < nodes.length; i++) {
+      const a = nodes[i];
+      const ax = a.x * w, ay = a.y * h;
+      ctx.fillStyle = "rgba(56, 189, 248, 0.45)";
+      ctx.beginPath();
+      ctx.arc(ax, ay, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      for (let j = i + 1; j < nodes.length; j++) {
+        const b = nodes[j];
+        const bx = b.x * w, by = b.y * h;
+        const dist = Math.hypot(ax - bx, ay - by);
+        if (dist < 145) {
+          ctx.strokeStyle = `rgba(56, 189, 248, ${0.14 * (1 - dist / 145)})`;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(bx, by);
+          ctx.stroke();
+        }
+      }
+      const md = Math.hypot(ax - mouse.x, ay - mouse.y);
+      if (md < 170) {
+        ctx.strokeStyle = `rgba(245, 158, 11, ${0.24 * (1 - md / 170)})`;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(mouse.x, mouse.y);
+        ctx.stroke();
+      }
+    }
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+}
